@@ -2,10 +2,11 @@
 (function () {
   'use strict';
 
-  var VER = '1.0.0';
+  var VER = '1.1.0';
   var KEY = 'praatje.v1';
   var LESSONS_PER_UNIT = 4;
   var LESSON_NAMES = ['Nieuwe woorden', 'Nog meer woorden', 'Zinnen bouwen', 'Meesterproef'];
+  var LVL_NAMES = { A1: 'Beginner', A2: 'Basis', B1: 'Gevorderd' };
   var ACC_INFO = {
     hoed: { name: 'Feesthoedje', need: '3 dagen op rij', ok: function () { return streak() >= 3 || S.best >= 3; } },
     sjaal: { name: 'Sjaal', need: '7 dagen op rij', ok: function () { return S.best >= 7; } },
@@ -209,11 +210,23 @@
     return r;
   }
 
+  // Versie 1.0 bewaarde thema's op volgnummer (0.1), nu op vaste sleutel (u1.1)
+  function migrate() {
+    if (S.keys2) return;
+    Object.keys(S.langs).forEach(function (code) {
+      var p = S.langs[code], nd = {}, nw = {};
+      Object.keys(p.done || {}).forEach(function (k) { var m = /^(\d+)\.(\d+)$/.exec(k); nd[m ? 'u' + (+m[1] + 1) + '.' + m[2] : k] = p.done[k]; });
+      Object.keys(p.words || {}).forEach(function (k) { var m = /^(\d+)\.(\d+)$/.exec(k); nw[m ? 'u' + (+m[1] + 1) + '.' + m[2] : k] = p.words[k]; });
+      p.done = nd; p.words = nw;
+    });
+    S.keys2 = 1; save();
+  }
+
   // ---------- Cursus ----------
   function setLang(code) {
     S.lang = code; L = COURSE.LANGS[code]; C = COURSE.forLang(code); LP(); save();
   }
-  function lessonKey(u, l) { return u + '.' + l; }
+  function lessonKey(u, l) { return C[u].key + '.' + l; }
   function isDone(u, l) { return !!LP().done[lessonKey(u, l)]; }
   function current() {
     for (var u = 0; u < C.length; u++) for (var l = 0; l < LESSONS_PER_UNIT; l++) if (!isDone(u, l)) return { u: u, l: l };
@@ -253,8 +266,8 @@
       ex.push({ k: 'type', w: rnd(W) });
       if (speakAllowed()) ex.push({ k: 'speak', item: Sn[1] || Sn[0] });
     } else {
-      Sn.slice(0, 2).forEach(function (s) { ex.push({ k: 'build', s: s }); });
-      ex.push({ k: 'buildNl', s: Sn[2] || Sn[0] });
+      Sn.slice(0, Sn.length > 4 ? 3 : 2).forEach(function (s) { ex.push({ k: 'build', s: s }); });
+      ex.push({ k: 'buildNl', s: Sn[Sn.length - 1] });
       shuffle(W).slice(0, 3).forEach(function (w) { ex.push({ k: 'type', w: w }); });
       ex.push({ k: 'pairs', ws: shuffle(W).slice(0, 5) });
       if (canSay()) ex.push({ k: 'listen', w: rnd(W) });
@@ -291,17 +304,52 @@
     return shuffle(ex);
   }
 
+  // ---------- Toetsen ----------
+  function makeQ(U, kind, used) {
+    if (kind === 'build' || kind === 'buildNl') {
+      var ss = U.sentences.filter(function (x) { return !used[x.id]; }); var s = rnd(ss.length ? ss : U.sentences); used[s.id] = 1;
+      return { k: kind, s: s };
+    }
+    if (kind === 'listen' && !canSay()) kind = 'mcT';
+    var ws = U.words.filter(function (x) { return !used[x.id]; }); var w = rnd(ws.length ? ws : U.words); used[w.id] = 1;
+    return { k: kind, w: w };
+  }
+  function startPlacement() {
+    var q = [], used = {};
+    C.forEach(function (U, ui) {
+      [rnd(['mcT', 'mcN', 'listen']), 'build', L.roman ? rnd(['mcN', 'buildNl']) : rnd(['type', 'buildNl'])].forEach(function (kind) {
+        var e = makeQ(U, kind, used); e.pu = ui; q.push(e);
+      });
+    });
+    run = { queue: q, mode: 'placement', pres: {} };
+    beginRun();
+  }
+  function startJump(ui) {
+    var U = C[ui], q = [], used = {};
+    ['mcT', 'type', 'build', 'mcN', 'buildNl'].forEach(function (kind) { q.push(makeQ(U, kind === 'type' && L.roman ? 'mcT' : kind, used)); });
+    for (var i = 0; i < 3 && ui > 0; i++) q.push(makeQ(C[Math.floor(Math.random() * ui)], rnd(['mcT', 'mcN', 'build']), used));
+    if (ui === 0) q.push(makeQ(U, 'listen', used));
+    run = { queue: shuffle(q), mode: 'jump', target: ui };
+    beginRun();
+  }
+  function markUnitsDone(upto) {
+    for (var u = 0; u < upto; u++) {
+      for (var l = 0; l < LESSONS_PER_UNIT; l++) LP().done[lessonKey(u, l)] = 1;
+      C[u].words.forEach(function (w) { var st = wstat(w); if (!st.n) { st.n = 1; st.s = 2; } });
+    }
+  }
+
   // ---------- Les spelen ----------
   var run = null; // { queue, i, mistakes, correct, total, combo, unit, lesson, practice, start, answer, checked }
 
   function startLesson(u, l) {
-    run = { queue: makeLesson(u, l), unit: u, lesson: l, practice: false };
+    run = { queue: makeLesson(u, l), unit: u, lesson: l, mode: 'lesson' };
     beginRun();
   }
   function startPractice() {
     var q = makePractice();
     if (!q) { toast('Doe eerst een paar lessen, dan kun je oefenen.'); return; }
-    run = { queue: q, practice: true };
+    run = { queue: q, practice: true, mode: 'practice' };
     beginRun();
   }
   function beginRun() {
@@ -317,7 +365,7 @@
     if (out.length < n) shuffle(allWords()).forEach(function (w) { if (out.length < n && !seenK[keyFn(w)]) { seenK[keyFn(w)] = 1; out.push(w); } });
     return shuffle(out);
   }
-  function unitOf(w) { return C[+w.id.split('.')[0]]; }
+  function unitOf(w) { var k = w.id.split('.')[0]; for (var i = 0; i < C.length; i++) if (C[i].key === k) return C[i]; return C[0]; }
 
   function setAnswer(v) { run.answer = v; $('btnCheck').disabled = v === null || v === undefined || v === ''; }
 
@@ -545,11 +593,15 @@
     if (ok) { run.correct++; run.combo++; run.bestCombo = Math.max(run.bestCombo, run.combo); }
     else {
       run.mistakes++; run.combo = 0;
-      if (ex.k !== 'speak' && ex.k !== 'pairs' && (ex.retries || 0) < 2) {
+      if ((run.mode === 'lesson' || run.mode === 'practice') && ex.k !== 'speak' && ex.k !== 'pairs' && (ex.retries || 0) < 2) {
         var again = {}; for (var k in ex) again[k] = ex[k]; again.retries = (ex.retries || 0) + 1;
         run.queue.push(again);
       }
     }
+    if (run.mode === 'placement') {
+      var pr = run.pres[ex.pu] || (run.pres[ex.pu] = { ok: 0, n: 0 }); pr.n++; if (ok) pr.ok++;
+      if (pr.n - pr.ok >= 2) { run.failAt = ex.pu; run.queue = run.queue.slice(0, run.i + 1); }
+    } else if (run.mode === 'jump' && run.mistakes > 1) { run.failed = true; run.queue = run.queue.slice(0, run.i + 1); }
     run.checked = true;
     var fb = $('feedback');
     fb.className = 'feedback ' + (ok ? 'good' : 'bad');
@@ -575,7 +627,20 @@
     var gained = 10 + (perfect ? 5 : 0) + (run.bestCombo >= 8 ? 3 : 0);
     var t = today();
     S.xp += gained; S.days[t] = (S.days[t] || 0) + gained; S.lessons++;
-    if (!run.practice) LP().done[lessonKey(run.unit, run.lesson)] = 1;
+    var testMsg = '', testTitle = '', testSad = false;
+    if (run.mode === 'lesson') LP().done[lessonKey(run.unit, run.lesson)] = 1;
+    if (run.mode === 'placement') {
+      var upto = run.failAt !== undefined ? run.failAt : C.length;
+      markUnitsDone(upto); LP().placed = 1;
+      testTitle = 'Instaptoets klaar!';
+      testMsg = upto === 0 ? 'Je begint bij het begin. Prima plek, de eerste lessen gaan snel.' :
+        upto >= C.length ? 'Alles vrijgespeeld! Je kunt elk thema doen wanneer je wilt.' :
+        'Thema 1 t/m ' + upto + ' zijn vrijgespeeld. Je begint bij thema ' + (upto + 1) + ': <b>' + esc(C[upto].title) + '</b> (' + C[upto].lvl + ').';
+    }
+    if (run.mode === 'jump') {
+      if (!run.failed) { markUnitsDone(run.target + 1); testTitle = 'Doorgeschoven! 🔑'; testMsg = 'Thema 1 t/m ' + (run.target + 1) + ' zijn vrijgespeeld.'; }
+      else { testTitle = 'Net niet gehaald'; testSad = true; testMsg = 'Meer dan één fout, dus dit thema blijft nog dicht. Doe eerst de lessen, je kunt de toets later opnieuw proberen.'; }
+    }
     var st = streak();
     S.best = Math.max(S.best, st);
     var freezeMsg = '';
@@ -589,8 +654,8 @@
     var secs = Math.round((Date.now() - run.start) / 1000);
     var total = run.correct + run.mistakes;
     var acc = total ? Math.round(100 * run.correct / total) : 100;
-    $('donePim').innerHTML = PIM.svg('cheer', S.wear);
-    $('doneTitle').textContent = perfect ? 'Foutloos! 🎯' : (run.practice ? 'Oefening klaar!' : 'Les klaar!');
+    $('donePim').innerHTML = PIM.svg(testSad ? 'sad' : 'cheer', S.wear);
+    $('doneTitle').textContent = testTitle || (perfect ? 'Foutloos! 🎯' : (run.practice ? 'Oefening klaar!' : 'Les klaar!'));
     $('doneStats').innerHTML =
       '<div class="ds xp"><b>+' + gained + '</b><span>XP</span></div>' +
       '<div class="ds acc"><b>' + acc + '%</b><span>goed</span></div>' +
@@ -603,11 +668,10 @@
     } else if (freezeMsg) { ds.innerHTML = '<span>' + freezeMsg + '</span>'; ds.hidden = false; }
     else ds.hidden = true;
     var du = $('doneUnlock');
-    if (newAcc.length) {
-      du.innerHTML = '🎁 Nieuw voor ' + esc(S.name) + ': <b>' + newAcc.map(function (k) { return ACC_INFO[k].name; }).join(', ') + '</b>';
-      du.hidden = false;
-    } else du.hidden = true;
-    confetti();
+    var duH = testMsg ? '<p>' + testMsg + '</p>' : '';
+    if (newAcc.length) duH += '<p>🎁 Nieuw voor ' + esc(S.name) + ': <b>' + newAcc.map(function (k) { return ACC_INFO[k].name; }).join(', ') + '</b></p>';
+    du.innerHTML = duH; du.hidden = !duH;
+    if (!testSad) confetti(); else $('confetti').innerHTML = '';
     show('done'); SND.done();
     run = null;
   }
@@ -649,11 +713,14 @@
     $('goalBar').style.width = Math.min(100, Math.round(100 * xt / S.goal)) + '%';
     var cur = current(), h = '';
     var offs = [0, 56, 0, -56];
+    var lastLvl = '';
     C.forEach(function (u, ui) {
+      if (u.lvl !== lastLvl) { lastLvl = u.lvl; h += '<div class="lvlHead"><b>' + u.lvl + '</b><span>' + LVL_NAMES[u.lvl] + '</span></div>'; }
       var nDone = 0; for (var l = 0; l < LESSONS_PER_UNIT; l++) if (isDone(ui, l)) nDone++;
       var locked = !unlocked(ui, 0);
       h += '<div class="unit' + (locked ? ' locked' : '') + (nDone === LESSONS_PER_UNIT ? ' complete' : '') + '">' +
-        '<div class="unitHead"><span class="ue">' + u.emoji + '</span><div><small>Thema ' + (ui + 1) + '</small><b>' + esc(u.title) + '</b></div><span class="uc">' + (nDone === LESSONS_PER_UNIT ? '👑' : nDone + '/' + LESSONS_PER_UNIT) + '</span></div><div class="nodes">';
+        '<div class="unitHead"><span class="ue">' + u.emoji + '</span><div><small>Thema ' + (ui + 1) + '</small><b>' + esc(u.title) + '</b></div><span class="uc">' + (nDone === LESSONS_PER_UNIT ? '👑' : nDone + '/' + LESSONS_PER_UNIT) + '</span>' +
+        (nDone < LESSONS_PER_UNIT ? '<button class="jump" data-ju="' + ui + '" aria-label="Doorschuiftoets">🔑</button>' : '') + '</div><div class="nodes">';
       for (var li = 0; li < LESSONS_PER_UNIT; li++) {
         var d = isDone(ui, li), isCur = cur && cur.u === ui && cur.l === li, open = unlocked(ui, li);
         h += '<div class="nodeWrap" style="transform:translateX(' + offs[li] + 'px)">' +
@@ -665,6 +732,15 @@
     });
     if (!cur) h += '<div class="allDone">' + PIM.svg('cheer', S.wear) + '<p>Je hebt alle lessen ' + esc(L.name) + ' gedaan! Blijf oefenen om je streak te houden, of probeer een andere taal.</p></div>';
     $('path').innerHTML = h;
+    $('path').querySelectorAll('.unit.complete .unitHead').forEach(function (hd) {
+      hd.onclick = function () { hd.parentNode.classList.toggle('open'); };
+    });
+    $('path').querySelectorAll('.jump').forEach(function (b) {
+      b.onclick = function () {
+        var ui = +b.getAttribute('data-ju');
+        if (confirm('Doorschuiftoets voor thema ' + (ui + 1) + ' (' + C[ui].title + ')? 8 vragen, maximaal 1 fout. Haal je hem, dan zijn thema 1 t/m ' + (ui + 1) + ' vrijgespeeld.')) startJump(ui);
+      };
+    });
     $('path').querySelectorAll('.node').forEach(function (b) {
       b.onclick = function () {
         var u = +b.getAttribute('data-u'), l = +b.getAttribute('data-l');
@@ -727,10 +803,26 @@
     el.innerHTML = COURSE.ORDER.map(function (code) {
       var l = COURSE.LANGS[code], p = S.langs[code], n = p ? Object.keys(p.done).length : 0;
       return '<button class="langBtn' + (code === S.lang ? ' on' : '') + '" data-lang="' + code + '"><span class="flag">' + l.flag + '</span><b>' + l.name + '</b><small>' +
-        (n ? n + ' van ' + (COURSE.unitCount * LESSONS_PER_UNIT) + ' lessen' : (code === 'ar' || code === 'ja' ? 'met uitspraak in letters' : 'nieuw')) + '</small></button>';
+        (n ? n + ' van ' + (COURSE.forLang(code).length * LESSONS_PER_UNIT) + ' lessen' : (code === 'ar' || code === 'ja' ? 'met uitspraak in letters' : 'nieuw')) + '</small></button>';
     }).join('');
     el.querySelectorAll('.langBtn').forEach(function (b) { b.onclick = function () { onPick(b.getAttribute('data-lang')); }; });
   }
+
+  function isNewLang() { var p = LP(); return !p.placed && !Object.keys(p.done).length && !Object.keys(p.words).length; }
+  function chooseLang(code) {
+    setLang(code); renderLearn.scrolled = false;
+    show('home'); renderHome();
+    if (isNewLang()) {
+      $('levelPim').innerHTML = PIM.svg('think', S.wear);
+      $('levelTitle').textContent = 'Hoeveel ' + L.name + ' ken je al?';
+      $('levelSheet').hidden = false;
+    } else toast(L.flag + ' ' + L.name + ' gekozen');
+  }
+  $('lvlZero').onclick = function () { LP().placed = 1; save(); $('levelSheet').hidden = true; renderHome(); };
+  $('lvlTest').onclick = function () { $('levelSheet').hidden = true; startPlacement(); };
+  $('btnPlacement').onclick = function () {
+    if (confirm('Instaptoets doen? Wat je goed hebt, wordt vrijgespeeld. Je kunt hem altijd tussentijds stoppen.')) startPlacement();
+  };
 
   // ---------- Knoppen ----------
   $('btnCheck').onclick = check;
@@ -742,6 +834,12 @@
     next();
   };
   $('btnQuit').onclick = function () {
+    if (run && run.mode === 'placement' && run.i > 0) {
+      if (!confirm('Toets stoppen? Wat je tot nu toe goed had, wordt vrijgespeeld.')) return;
+      var curU = run.queue[Math.min(run.i, run.queue.length - 1)].pu;
+      run.failAt = run.failAt !== undefined ? Math.min(run.failAt, curU) : curU;
+      finish(); return;
+    }
     if (run && run.i > 0 && !confirm('Stoppen? Je voortgang in deze les gaat verloren.')) return;
     try { speechSynthesis.cancel(); } catch (e) { /* niets */ }
     run = null; show('home'); renderHome();
@@ -749,7 +847,7 @@
   $('btnDone').onclick = function () { show('home'); renderLearn.scrolled = false; renderHome(); };
   $('btnPractice').onclick = startPractice;
   $('btnLang').onclick = function () {
-    langButtons($('langList'), function (code) { setLang(code); $('langSheet').hidden = true; renderLearn.scrolled = false; renderHome(); toast(L.flag + ' ' + L.name + ' gekozen'); });
+    langButtons($('langList'), function (code) { $('langSheet').hidden = true; chooseLang(code); });
     $('langSheet').hidden = false;
   };
   $('langSheet').onclick = function (e) { if (e.target === $('langSheet') || e.target.hasAttribute('data-close')) $('langSheet').hidden = true; };
@@ -805,10 +903,11 @@
   function start() {
     if (!S.lang || !COURSE.LANGS[S.lang]) {
       $('welcomePim').innerHTML = PIM.svg('cheer', []);
-      langButtons($('langPick'), function (code) { setLang(code); show('home'); renderHome(); });
+      langButtons($('langPick'), function (code) { chooseLang(code); });
       show('welcome');
       return;
     }
+    migrate();
     setLang(S.lang);
     applyFreezes();
     show('home'); renderHome();

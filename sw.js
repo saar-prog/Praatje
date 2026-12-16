@@ -1,5 +1,5 @@
 /* Bewaart Praatje op de telefoon, zodat het ook zonder internet werkt. */
-var CACHE = 'praatje-1.0.0';
+var CACHE = 'praatje-1.1.0';
 var FILES = ['./', 'index.html', 'style.css', 'app.js', 'course.js', 'mascot.js', 'manifest.webmanifest',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
