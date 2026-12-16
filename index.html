@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Praatje</title>
+<meta name="description" content="Leer elke dag een beetje Spaans, Frans, Italiaans, Arabisch of Japans, samen met Pim de egel.">
+<meta name="theme-color" content="#fff7ef">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Praatje">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Eerste keer: taal kiezen -->
+<section id="welcome" class="screen welcome" hidden>
+  <div class="welcomePim" id="welcomePim"></div>
+  <h1>Hoi! Ik ben <span class="pimName">Pim</span>.</h1>
+  <p>Welke taal gaan we samen leren?</p>
+  <div id="langPick" class="langPick"></div>
+  <p class="hint small">Je kunt later altijd een andere taal kiezen. Je voortgang per taal blijft bewaard.</p>
+</section>
+
+<!-- Hoofdscherm -->
+<section id="home" class="screen home" hidden>
+  <header class="topbar">
+    <button id="btnLang" class="chip" aria-label="Taal kiezen"><span id="topFlag">🇪🇸</span></button>
+    <div class="chip streak" id="topStreak" title="Dagen op rij">🔥 <b>0</b></div>
+    <div class="chip freeze" id="topFreeze" title="Streak-bevriezers">🧊 <b>0</b></div>
+    <div class="chip xp" id="topXp" title="Totale XP">⚡ <b>0</b></div>
+  </header>
+
+  <main class="tabs">
+    <div id="tabLearn" class="tab">
+      <div class="pimCard">
+        <div class="pimBox" id="homePim"></div>
+        <div class="bubble" id="homeBubble"></div>
+      </div>
+      <div class="goal">
+        <div class="goalTop"><span>Dagdoel</span><span id="goalText">0 / 20 XP</span></div>
+        <div class="bar"><i id="goalBar"></i></div>
+      </div>
+      <div id="path" class="path"></div>
+      <button id="btnPractice" class="btn ghost wide">💪 Oefen je lastigste woorden</button>
+    </div>
+
+    <div id="tabStats" class="tab" hidden>
+      <h2>Jouw voortgang</h2>
+      <div class="statGrid" id="statGrid"></div>
+      <h3>Laatste 5 weken</h3>
+      <div class="cal" id="cal"></div>
+      <p class="small muted">🔥 = les gedaan · 🧊 = gered door een bevriezer</p>
+      <h3>Kast van <span class="pimName">Pim</span></h3>
+      <p class="small muted">Verdien spulletjes en tik om ze aan of uit te doen.</p>
+      <div class="closet" id="closet"></div>
+    </div>
+
+    <div id="tabSettings" class="tab" hidden>
+      <h2>Instellingen</h2>
+      <div class="group">
+        <label class="row">Dagdoel
+          <select id="setGoal">
+            <option value="10">Rustig (10 XP)</option>
+            <option value="20">Normaal (20 XP)</option>
+            <option value="30">Serieus (30 XP)</option>
+            <option value="50">Fanatiek (50 XP)</option>
+          </select>
+        </label>
+        <label class="row">Geluidjes <input type="checkbox" id="setSound"></label>
+        <label class="row">Woorden automatisch uitspreken <input type="checkbox" id="setAuto"></label>
+        <label class="row">Spreekoefeningen <input type="checkbox" id="setSpeak"></label>
+        <label class="row">Uitspraak in letters (Arabisch, Japans) <input type="checkbox" id="setRoman"></label>
+        <label class="row">Naam mascotte <input type="text" id="setName" maxlength="14" autocomplete="off"></label>
+      </div>
+      <p class="small muted" id="voiceInfo"></p>
+      <div class="group">
+        <button id="btnExport" class="btn ghost wide">Back-up maken</button>
+        <button id="btnImport" class="btn ghost wide">Back-up terugzetten</button>
+        <input type="file" id="importFile" accept="application/json,.json" hidden>
+      </div>
+      <div class="group danger">
+        <button id="btnReset" class="btn danger wide">Alles wissen</button>
+        <p class="small muted">Wist al je voortgang, XP en streak op dit toestel. Maak eerst een back-up.</p>
+      </div>
+      <p class="small muted center" id="verInfo"></p>
+    </div>
+  </main>
+
+  <nav class="nav">
+    <button data-tab="tabLearn" class="on"><span>🏠</span>Leren</button>
+    <button data-tab="tabStats"><span>📊</span>Voortgang</button>
+    <button data-tab="tabSettings"><span>⚙️</span>Instellingen</button>
+  </nav>
+</section>
+
+<!-- Les -->
+<section id="lesson" class="screen lesson" hidden>
+  <div class="lessonTop">
+    <button id="btnQuit" class="iconBtn" aria-label="Stoppen">✕</button>
+    <div class="bar big"><i id="lessonBar"></i></div>
+    <div id="combo" class="combo" hidden></div>
+  </div>
+  <div id="exercise" class="exercise"></div>
+  <div class="lessonBottom">
+    <button id="btnSkip" class="btn ghost" hidden>Kan nu niet praten</button>
+    <button id="btnCheck" class="btn primary wide" disabled>Controleer</button>
+  </div>
+  <div id="feedback" class="feedback" hidden>
+    <div class="fbPim" id="fbPim"></div>
+    <div class="fbText">
+      <b id="fbTitle"></b>
+      <div id="fbBody"></div>
+    </div>
+    <button id="btnNext" class="btn wide">Verder</button>
+  </div>
+</section>
+
+<!-- Les klaar -->
+<section id="done" class="screen done" hidden>
+  <div class="confetti" id="confetti"></div>
+  <div class="donePim" id="donePim"></div>
+  <h1 id="doneTitle">Les klaar!</h1>
+  <div class="doneStats" id="doneStats"></div>
+  <div id="doneStreak" class="doneStreak" hidden></div>
+  <div id="doneUnlock" class="doneUnlock" hidden></div>
+  <button id="btnDone" class="btn primary wide">Verder</button>
+</section>
+
+<!-- Taal wisselen -->
+<div id="langSheet" class="sheetWrap" hidden>
+  <div class="sheet">
+    <h2>Kies een taal</h2>
+    <div id="langList" class="langPick"></div>
+    <button class="btn ghost wide" data-close>Sluiten</button>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="course.js"></script>
+<script src="mascot.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
