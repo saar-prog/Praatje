@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VER = '1.1.0';
+  var VER = '1.2.0';
   var KEY = 'praatje.v1';
   var LESSONS_PER_UNIT = 4;
   var LESSON_NAMES = ['Nieuwe woorden', 'Nog meer woorden', 'Zinnen bouwen', 'Meesterproef'];
@@ -677,7 +677,7 @@
   }
 
   function confetti() {
-    var c = $('confetti'), cols = ['#ff7a45', '#ffc233', '#7b6fd6', '#2fb67c', '#ef4f5f', '#6ec3ff'], h = '';
+    var c = $('confetti'), cols = ['#A84A25', '#E2A72E', '#4F6B3D', '#9CAF88', '#3B2A20', '#FBF3E4'], h = '';
     for (var i = 0; i < 40; i++) {
       h += '<i style="left:' + Math.random() * 100 + '%;background:' + rnd(cols) + ';animation-delay:' + (Math.random() * 0.6).toFixed(2) + 's;animation-duration:' + (1.6 + Math.random() * 1.4).toFixed(2) + 's;transform:rotate(' + Math.round(Math.random() * 360) + 'deg)"></i>';
     }
